@@ -100,9 +100,9 @@ app.post(
         return res.status(400).json({ message: "Invalid coordinates" });
       }
 
-      const rider = await prisma.rider.findFirst({
-        where: { phone: req.body.phone }
-      });
+      const rider = await prisma.rider.findUnique({
+  where: { userId: req.userId! }
+});
 
       if (!rider) {
         return res.status(404).json({ message: "Rider not found" });
