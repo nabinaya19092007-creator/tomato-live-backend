@@ -1,72 +1,101 @@
+# Tomato Live: Order Dispatch and Live Tracking Backend
 
-# Tomato Live Backend
+## 1. Project Overview
 
-A food delivery backend with order creation, automatic dispatch,
-and real-time order tracking.
+Tomato Live is a backend application designed to manage food orders, automatically assign nearby available delivery riders, and provide real-time order tracking.
 
-## Features
-
-- User authentication
-- Password hashing
-- JWT authentication
-- Order creation
-- Automatic order dispatch
-- Redis queue using BullMQ
-- Real-time updates using Socket.IO
-- PostgreSQL database
-- Prisma ORM
-
-## Technologies
+## 2. Technology Stack
 
 - Node.js
 - TypeScript
 - Express.js
 - PostgreSQL
-- Prisma
+- Prisma ORM
 - Redis
-- Socket.IO
+- Docker
+- WebSocket / Server-Sent Events (SSE)
 
-## Installation
+## 3. Project Setup
 
-Install dependencies:
+### Prerequisites
+- Node.js
+- npm
+- PostgreSQL
+- Redis
+- Docker
 
+### Installation
+
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd tomato-live-backend
 npm install
+```
 
-Generate Prisma client:
+### Environment Setup
 
-npm run db:generate
+```bash
+cp .env.example .env
+```
 
-Run database migration:
+Configure the required database and Redis environment variables.
 
-npm run db:migrate
+### Run the Project
 
-Start development server:
-
+```bash
 npm run dev
+```
 
-Start worker in another terminal:
+Use the actual scripts defined in package.json.
 
-npm run worker
+## 4. API Endpoints
 
-## Environment Variables
+| Method | Endpoint |
+|---|---|
+| POST | /api/orders |
+| POST | /api/orders/:id/status |
+| POST | /api/riders/:id/location |
+| GET | /api/riders/:id/offers |
+| POST | /api/riders/:id/offers/:offerId/accept |
+| GET | /api/orders/:id |
+| GET | /api/orders/:id/track |
+| POST | /api/payments/webhook |
+| POST | /api/support/ask |
 
-Create a `.env` file using `.env.example`.
+## 5. Test Login Credentials
 
-Configure:
+Add verified test accounts for:
+- Customer
+- Restaurant
+- Rider
+- Admin
 
-PORT=3000
-DATABASE_URL=your_database_url
-REDIS_URL=your_redis_url
-JWT_SECRET=your_secret
+Do not publish real passwords.
 
-## API
+## 6. Feature Status
 
-GET /
+Update each feature after testing:
 
-POST /orders
+- Authentication and Roles: Pending verification
+- Order Management: Pending verification
+- Rider Location Tracking: Pending verification
+- Automatic Order Dispatch: Pending verification
+- Real-Time Tracking: Pending verification
+- Payment Webhook: Pending verification
+- AI Support: Pending verification
 
-GET /orders/:id
+## 7. AI Usage Log
 
-## License
+Document:
+- AI tools used during development.
+- Features where AI was integrated.
+- How AI support answers customer order queries using actual order data.
 
-MIT
+## 8. Documentation
+
+- API documentation: /docs
+- Architecture: ARCHITECTURE.md
+
+## 9. Expected Outcome
+
+A reliable backend system for order management, rider dispatch, payment verification, and real-time delivery tracking.
