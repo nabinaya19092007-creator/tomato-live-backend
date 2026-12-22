@@ -1,4 +1,4 @@
-Import { Worker } from "bullmq";
+import { Worker } from "bullmq";
 import { connection } from "./queue";
 import { dispatchOrder } from "./dispatch";
 
