@@ -14,6 +14,9 @@ app.use(express.json());
 app.get("/", (_req, res) => {
   res.json({ message: "Tomato Live Backend API is running" });
 });
+app.get("/health", (_req, res) => {
+  res.json({ status: "OK" });
+});
 
 // Create Order
 app.post("/api/orders", authenticate, async (req: AuthRequest, res) => {
