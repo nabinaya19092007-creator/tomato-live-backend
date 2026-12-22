@@ -7,8 +7,9 @@ function calculateDistance(
   lng1: number,
   lat2: number,
   lng2: number
-) {
+): number {
   const R = 6371;
+
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLng = (lng2 - lng1) * Math.PI / 180;
 
@@ -25,9 +26,10 @@ function calculateDistance(
 }
 
 export async function dispatchOrder(orderId: string) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
-      where: { id: orderId }
+      where: { id: orderId },
+      include: { offers: true }
     });
 
     if (!order) {
@@ -35,7 +37,7 @@ export async function dispatchOrder(orderId: string) {
     }
 
     if (order.status !== "PENDING") {
-      return order;
+      return { order, offer: null };
     }
 
     if (
@@ -45,16 +47,35 @@ export async function dispatchOrder(orderId: string) {
       throw new Error("Delivery location missing");
     }
 
+    const existingOffer = order.offers.find(
+      offer =>
+        offer.status === "PENDING" &&
+        offer.expiresAt > new Date()
+    );
+
+    if (existingOffer) {
+      return { order, offer: existingOffer };
+    }
+
     const riders = await tx.rider.findMany({
       where: {
-        status: "AVAILABLE"
+        status: "AVAILABLE",
+        lat: { not: null },
+        lng: { not: null }
+      },
+      include: {
+        orders: {
+          where: {
+            status: {
+              in: ["ACCEPTED", "PREPARING", "READY", "PICKED_UP"]
+            }
+          }
+        }
       }
     });
 
     const availableRiders = riders
-      .filter(rider =>
-        rider.lat != null && rider.lng != null
-      )
+      .filter(rider => rider.orders.length < rider.capacity)
       .sort((a, b) => {
         const distanceA = calculateDistance(
           order.deliveryLat!,
@@ -87,6 +108,12 @@ export async function dispatchOrder(orderId: string) {
       }
     });
 
-    return offer;
+    return { order, offer };
   });
+
+  if (result.offer) {
+    emitOrderUpdate(orderId, "DISPATCH_OFFER_CREATED");
+  }
+
+  return result;
 }
