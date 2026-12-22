@@ -1,4 +1,5 @@
-Generator client {
+
+generator client {
   provider = "prisma-client-js"
 }
 
@@ -17,23 +18,121 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum UserRole {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum RiderStatus {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
 model User {
   id        String   @id @default(uuid())
   name      String
   email     String   @unique
   password  String
+  role      UserRole @default(CUSTOMER)
   createdAt DateTime @default(now())
-  orders    Order[]
+
+  orders Order[]
+}
+
+model Restaurant {
+  id      String  @id @default(uuid())
+  name    String
+  address String
+  lat     Float
+  lng     Float
+
+  orders Order[]
+}
+
+model Rider {
+  id        String      @id @default(uuid())
+  name      String
+  phone     String      @unique
+  status    RiderStatus @default(AVAILABLE)
+  capacity  Int         @default(3)
+  lat       Float?
+  lng       Float?
+  updatedAt DateTime    @updatedAt
+
+  offers   DispatchOffer[]
+  locations RiderLocation[]
+  orders   Order[]
 }
 
 model Order {
-  id          String      @id @default(uuid())
-  userId      String
-  status      OrderStatus @default(PENDING)
-  total       Float
-  deliveryLat Float?
-  deliveryLng Float?
-  createdAt   DateTime    @default(now())
+  id           String      @id @default(uuid())
+  userId       String
+  restaurantId String?
+  riderId      String?
+  status       OrderStatus @default(PENDING)
+  total        Float
+  deliveryLat  Float?
+  deliveryLng  Float?
+  createdAt    DateTime    @default(now())
 
-  user User @relation(fields: [userId], references: [id])
+  user       User        @relation(fields: [userId], references: [id])
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id])
+  rider      Rider?      @relation(fields: [riderId], references: [id])
+
+  offers  DispatchOffer[]
+  payment Payment?
+}
+
+model DispatchOffer {
+  id        String      @id @default(uuid())
+  orderId   String
+  riderId   String
+  status    OfferStatus @default(PENDING)
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  rider Rider @relation(fields: [riderId], references: [id])
+
+  @@index([orderId, status])
+  @@index([riderId, status])
+}
+
+model RiderLocation {
+  id        String   @id @default(uuid())
+  riderId   String
+  lat       Float
+  lng       Float
+  createdAt DateTime @default(now())
+
+  rider Rider @relation(fields: [riderId], references: [id])
+
+  @@index([riderId, createdAt])
+}
+
+model Payment {
+  id        String        @id @default(uuid())
+  orderId   String        @unique
+  amount    Float
+  status    PaymentStatus @default(PENDING)
+  provider  String?
+  createdAt DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
 }
