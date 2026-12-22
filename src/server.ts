@@ -1,4 +1,5 @@
-Import http from "http";
+
+import http from "http";
 import { Server } from "socket.io";
 import app from "./app";
 import { config } from "./config";
@@ -19,7 +20,9 @@ io.on("connection", (socket) => {
   console.log("Client connected:", socket.id);
 
   socket.on("join-order", (orderId: string) => {
-    socket.join(`order:${orderId}`);
+    if (typeof orderId === "string" && orderId.trim()) {
+      socket.join(`order:${orderId}`);
+    }
   });
 
   socket.on("disconnect", () => {
