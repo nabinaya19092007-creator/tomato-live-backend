@@ -1,6 +1,7 @@
-Import { Server } from "socket.io";
 
-let io: Server;
+import { Server } from "socket.io";
+
+let io: Server | undefined;
 
 export function initializeEvents(server: Server) {
   io = server;
@@ -23,6 +24,8 @@ export function joinOrderRoom(
   socketId: string,
   orderId: string
 ) {
+  if (!io) return;
+
   const socket = io.sockets.sockets.get(socketId);
 
   if (socket) {
