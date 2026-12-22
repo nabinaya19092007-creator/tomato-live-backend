@@ -11,76 +11,122 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Home
 app.get("/", (_req, res) => {
-  res.json({ message: "Tomato Live Backend API is running" });
+  res.json({
+    message: "Tomato Live Backend API is running"
+  });
 });
+
+// Health Check
 app.get("/health", (_req, res) => {
-  res.json({ status: "OK" });
+  res.json({
+    status: "OK",
+    message: "Backend is healthy"
+  });
 });
 
 // Create Order
-app.post("/api/orders", authenticate, async (req: AuthRequest, res) => {
-  try {
-    const { total, deliveryLat, deliveryLng, restaurantId } = req.body;
+app.post(
+  "/api/orders",
+  authenticate,
+  async (req: AuthRequest, res) => {
+    try {
+      const {
+        total,
+        deliveryLat,
+        deliveryLng,
+        restaurantId
+      } = req.body;
 
-    if (
-      !Number.isFinite(Number(total)) ||
-      Number(total) <= 0 ||
-      !Number.isFinite(Number(deliveryLat)) ||
-      !Number.isFinite(Number(deliveryLng))
-    ) {
-      return res.status(400).json({
-        message: "Valid total and delivery location are required"
+      if (req.userRole !== "CUSTOMER") {
+        return res.status(403).json({
+          message: "Customer access required"
+        });
+      }
+
+      if (
+        !Number.isFinite(Number(total)) ||
+        Number(total) <= 0 ||
+        !Number.isFinite(Number(deliveryLat)) ||
+        !Number.isFinite(Number(deliveryLng)) ||
+        Number(deliveryLat) < -90 ||
+        Number(deliveryLat) > 90 ||
+        Number(deliveryLng) < -180 ||
+        Number(deliveryLng) > 180
+      ) {
+        return res.status(400).json({
+          message: "Valid order details are required"
+        });
+      }
+
+      const order = await prisma.order.create({
+        data: {
+          userId: req.userId!,
+          total: Number(total),
+          deliveryLat: Number(deliveryLat),
+          deliveryLng: Number(deliveryLng),
+          ...(restaurantId ? { restaurantId } : {})
+        }
+      });
+
+      await addOrderJob(order.id);
+
+      return res.status(201).json(order);
+
+    } catch (error) {
+      console.error("Create order error:", error);
+
+      return res.status(500).json({
+        message: "Could not create order"
       });
     }
-
-    if (req.userRole !== "CUSTOMER") {
-      return res.status(403).json({ message: "Customer access required" });
-    }
-
-    const order = await prisma.order.create({
-      data: {
-        userId: req.userId!,
-        total: Number(total),
-        deliveryLat: Number(deliveryLat),
-        deliveryLng: Number(deliveryLng),
-        ...(restaurantId ? { restaurantId } : {})
-      }
-    });
-
-    await addOrderJob(order.id);
-
-    return res.status(201).json(order);
-  } catch {
-    return res.status(500).json({ message: "Could not create order" });
   }
-});
+);
 
 // Get Order
-app.get("/api/orders/:id", authenticate, async (req: AuthRequest, res) => {
-  try {
-    const order = await prisma.order.findUnique({
-      where: { id: req.params.id },
-      include: {
-        rider: true,
-        restaurant: true,
-        payment: true
+app.get(
+  "/api/orders/:id",
+  authenticate,
+  async (req: AuthRequest, res) => {
+    try {
+      const order = await prisma.order.findUnique({
+        where: {
+          id: req.params.id
+        },
+        include: {
+          rider: true,
+          restaurant: true,
+          payment: true
+        }
+      });
+
+      if (!order) {
+        return res.status(404).json({
+          message: "Order not found"
+        });
       }
-    });
 
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+      if (
+        req.userRole !== "ADMIN" &&
+        order.userId !== req.userId
+      ) {
+        return res.status(403).json({
+          message: "Access denied"
+        });
+      }
+
+      return res.json(order);
+
+    } catch (error) {
+      console.error("Get order error:", error);
+
+      return res.status(500).json({
+        message: "Could not fetch order"
+      });
     }
-
-    if (req.userRole !== "ADMIN" && order.userId !== req.userId) {
-      return res.status(403).json({ message: "Access denied" });
-    }
-
-    return res.json(order);
-  } catch {
-    return res.status(500).json({ message: "Could not fetch order" });
   }
-});
+);
 
 // Update Rider Location
 app.post(
@@ -94,23 +140,36 @@ app.post(
       if (
         !Number.isFinite(lat) ||
         !Number.isFinite(lng) ||
-        lat < -90 || lat > 90 ||
-        lng < -180 || lng > 180
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
       ) {
-        return res.status(400).json({ message: "Invalid coordinates" });
+        return res.status(400).json({
+          message: "Invalid coordinates"
+        });
       }
 
       const rider = await prisma.rider.findUnique({
-  where: { userId: req.userId! }
-});
+        where: {
+          userId: req.userId!
+        }
+      });
 
       if (!rider) {
-        return res.status(404).json({ message: "Rider not found" });
+        return res.status(404).json({
+          message: "Rider account not found"
+        });
       }
 
       const updated = await prisma.rider.update({
-        where: { id: rider.id },
-        data: { lat, lng }
+        where: {
+          id: rider.id
+        },
+        data: {
+          lat,
+          lng
+        }
       });
 
       await prisma.riderLocation.create({
@@ -121,9 +180,17 @@ app.post(
         }
       });
 
-      return res.json(updated);
-    } catch {
-      return res.status(500).json({ message: "Location update failed" });
+      return res.json({
+        message: "Rider location updated",
+        rider: updated
+      });
+
+    } catch (error) {
+      console.error("Location update error:", error);
+
+      return res.status(500).json({
+        message: "Location update failed"
+      });
     }
   }
 );
@@ -135,32 +202,59 @@ app.post(
   authorize("RIDER"),
   async (req: AuthRequest, res) => {
     try {
-      const offer = await prisma.dispatchOffer.findUnique({
-        where: { id: req.params.offerId },
-        include: { rider: true }
+      const rider = await prisma.rider.findUnique({
+        where: {
+          userId: req.userId!
+        }
       });
 
-      if (!offer || offer.status !== "PENDING") {
-        return res.status(404).json({ message: "Offer unavailable" });
+      if (!rider) {
+        return res.status(404).json({
+          message: "Rider account not found"
+        });
+      }
+
+      const offer = await prisma.dispatchOffer.findUnique({
+        where: {
+          id: req.params.offerId
+        }
+      });
+
+      if (!offer || offer.riderId !== rider.id) {
+        return res.status(404).json({
+          message: "Offer unavailable"
+        });
+      }
+
+      if (offer.status !== "PENDING") {
+        return res.status(409).json({
+          message: "Offer already processed"
+        });
       }
 
       if (offer.expiresAt <= new Date()) {
-        return res.status(410).json({ message: "Offer expired" });
+        return res.status(410).json({
+          message: "Offer expired"
+        });
       }
 
-      return await prisma.$transaction(async (tx) => {
+      const order = await prisma.$transaction(async (tx) => {
         const accepted = await tx.dispatchOffer.updateMany({
           where: {
             id: offer.id,
-            riderId: offer.riderId,
+            riderId: rider.id,
             status: "PENDING",
-            expiresAt: { gt: new Date() }
+            expiresAt: {
+              gt: new Date()
+            }
           },
-          data: { status: "ACCEPTED" }
+          data: {
+            status: "ACCEPTED"
+          }
         });
 
         if (accepted.count !== 1) {
-          return res.status(409).json({ message: "Offer already processed" });
+          throw new Error("Offer already processed");
         }
 
         const assigned = await tx.order.updateMany({
@@ -170,7 +264,7 @@ app.post(
             riderId: null
           },
           data: {
-            riderId: offer.riderId,
+            riderId: rider.id,
             status: "ACCEPTED"
           }
         });
@@ -182,54 +276,91 @@ app.post(
         await tx.dispatchOffer.updateMany({
           where: {
             orderId: offer.orderId,
-            id: { not: offer.id },
+            id: {
+              not: offer.id
+            },
             status: "PENDING"
           },
-          data: { status: "EXPIRED" }
+          data: {
+            status: "EXPIRED"
+          }
         });
 
-        const order = await tx.order.findUnique({
-          where: { id: offer.orderId }
+        return tx.order.findUnique({
+          where: {
+            id: offer.orderId
+          }
         });
-
-        if (order) {
-          emitOrderUpdate(order.id, order.status);
-        }
-
-        return res.json({ message: "Order accepted", order });
       });
-    } catch {
-      return res.status(500).json({ message: "Could not accept offer" });
+
+      if (order) {
+        emitOrderUpdate(order.id, order.status);
+      }
+
+      return res.json({
+        message: "Order accepted",
+        order
+      });
+
+    } catch (error) {
+      console.error("Accept offer error:", error);
+
+      return res.status(409).json({
+        message: "Could not accept offer"
+      });
     }
   }
 );
 
 // Live Tracking
-app.get("/api/orders/:id/track", authenticate, async (req: AuthRequest, res) => {
-  try {
-    const order = await prisma.order.findUnique({
-      where: { id: req.params.id },
-      include: { rider: true }
-    });
+app.get(
+  "/api/orders/:id/track",
+  authenticate,
+  async (req: AuthRequest, res) => {
+    try {
+      const order = await prisma.order.findUnique({
+        where: {
+          id: req.params.id
+        },
+        include: {
+          rider: true
+        }
+      });
 
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+      if (!order) {
+        return res.status(404).json({
+          message: "Order not found"
+        });
+      }
+
+      if (
+        req.userRole !== "ADMIN" &&
+        order.userId !== req.userId
+      ) {
+        return res.status(403).json({
+          message: "Access denied"
+        });
+      }
+
+      return res.json({
+        orderId: order.id,
+        status: order.status,
+        riderLocation: order.rider
+          ? {
+              lat: order.rider.lat,
+              lng: order.rider.lng
+            }
+          : null
+      });
+
+    } catch (error) {
+      console.error("Tracking error:", error);
+
+      return res.status(500).json({
+        message: "Tracking unavailable"
+      });
     }
-
-    if (req.userRole !== "ADMIN" && order.userId !== req.userId) {
-      return res.status(403).json({ message: "Access denied" });
-    }
-
-    return res.json({
-      orderId: order.id,
-      status: order.status,
-      riderLocation: order.rider
-        ? { lat: order.rider.lat, lng: order.rider.lng }
-        : null
-    });
-  } catch {
-    return res.status(500).json({ message: "Tracking unavailable" });
   }
-});
+);
 
 export default app;
