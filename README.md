@@ -104,3 +104,16 @@ A reliable backend system for order management, rider dispatch, payment verifica
 - Online payment integration
 - Push notifications for order updates
 - Customer rating and review system
+- ## 11. How to Run the Project
+
+1. Clone the repository
+2. Install dependencies using npm install
+3. Start the server using npm start
+4. ## 12. Project Structure
+
+- frontend - Customer and admin interface
+- backend - Server and database
+- delivery - Delivery partner module
+- ## 13. Conclusion
+
+Tomato Live makes food ordering fast, simple, and convenient for everyone.
