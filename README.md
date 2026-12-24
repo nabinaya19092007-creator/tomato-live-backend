@@ -99,3 +99,8 @@ Document:
 ## 9. Expected Outcome
 
 A reliable backend system for order management, rider dispatch, payment verification, and real-time delivery tracking.
+## 10. Future Improvements
+
+- Online payment integration
+- Push notifications for order updates
+- Customer rating and review system
