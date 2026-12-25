@@ -1,8 +1,14 @@
-
 import express from "express";
 import cors from "cors";
 import { prisma } from "./db";
-import { authenticate, authorize, AuthRequest } from "./auth";
+import {
+  authenticate,
+  authorize,
+  AuthRequest,
+  generateToken,
+  hashPassword,
+  comparePassword
+} from "./auth";
 import { addOrderJob } from "./queue";
 import { emitOrderUpdate } from "./events";
 
@@ -25,6 +31,228 @@ app.get("/health", (_req, res) => {
     message: "Backend is healthy"
   });
 });
+
+// Signup
+app.post("/api/auth/signup", async (req, res) => {
+  try {
+    const { name, email, password, role } = req.body;
+
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        message: "Name, email and password are required"
+      });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({
+        message: "Password must be at least 6 characters"
+      });
+    }
+
+    const allowedRoles = ["CUSTOMER", "RESTAURANT", "RIDER"];
+    const userRole = allowedRoles.includes(role) ? role : "CUSTOMER";
+
+    const existing = await prisma.user.findUnique({
+      where: { email }
+    });
+
+    if (existing) {
+      return res.status(409).json({
+        message: "Email already registered"
+      });
+    }
+
+    const hashed = await hashPassword(password);
+
+    const user = await prisma.user.create({
+      data: {
+        name,
+        email,
+        password: hashed,
+        role: userRole
+      }
+    });
+
+    const token = generateToken(user.id, user.role);
+
+    return res.status(201).json({
+      message: "Signup successful",
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      }
+    });
+  } catch (error) {
+    console.error("Signup error:", error);
+    return res.status(500).json({
+      message: "Could not signup"
+    });
+  }
+});
+
+// Login
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        message: "Email and password are required"
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email }
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        message: "Invalid email or password"
+      });
+    }
+
+    const ok = await comparePassword(password, user.password);
+
+    if (!ok) {
+      return res.status(401).json({
+        message: "Invalid email or password"
+      });
+    }
+
+    const token = generateToken(user.id, user.role);
+
+    return res.json({
+      message: "Login successful",
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      }
+    });
+  } catch (error) {
+    console.error("Login error:", error);
+    return res.status(500).json({
+      message: "Could not login"
+    });
+  }
+});
+
+// My Profile
+app.get("/api/auth/me", authenticate, async (req: AuthRequest, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId! },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true
+      }
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found"
+      });
+    }
+
+    return res.json(user);
+  } catch (error) {
+    console.error("Profile error:", error);
+    return res.status(500).json({
+      message: "Could not fetch profile"
+    });
+  }
+});
+
+// Browse Restaurants
+app.get("/api/restaurants", async (_req, res) => {
+  try {
+    const restaurants = await prisma.restaurant.findMany({
+      orderBy: { name: "asc" }
+    });
+
+    return res.json(restaurants);
+  } catch (error) {
+    console.error("Restaurants error:", error);
+    return res.status(500).json({
+      message: "Could not fetch restaurants"
+    });
+  }
+});
+
+// Get One Restaurant
+app.get("/api/restaurants/:id", async (req, res) => {
+  try {
+    const restaurant = await prisma.restaurant.findUnique({
+      where: { id: req.params.id }
+    });
+
+    if (!restaurant) {
+      return res.status(404).json({
+        message: "Restaurant not found"
+      });
+    }
+
+    return res.json(restaurant);
+  } catch (error) {
+    console.error("Restaurant error:", error);
+    return res.status(500).json({
+      message: "Could not fetch restaurant"
+    });
+  }
+});
+
+// Create Restaurant
+app.post(
+  "/api/restaurants",
+  authenticate,
+  authorize("RESTAURANT", "ADMIN"),
+  async (req: AuthRequest, res) => {
+    try {
+      const { name, address, lat, lng } = req.body;
+
+      if (!name || !address) {
+        return res.status(400).json({
+          message: "Name and address are required"
+        });
+      }
+
+      const existing = await prisma.restaurant.findUnique({
+        where: { userId: req.userId! }
+      });
+
+      if (existing) {
+        return res.status(409).json({
+          message: "Restaurant already exists for this user"
+        });
+      }
+
+      const restaurant = await prisma.restaurant.create({
+        data: {
+          userId: req.userId!,
+          name,
+          address,
+          lat: Number(lat) || 0,
+          lng: Number(lng) || 0
+        }
+      });
+
+      return res.status(201).json(restaurant);
+    } catch (error) {
+      console.error("Create restaurant error:", error);
+      return res.status(500).json({
+        message: "Could not create restaurant"
+      });
+    }
+  }
+);
 
 // Create Order
 app.post(
