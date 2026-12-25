@@ -117,3 +117,5 @@ A reliable backend system for order management, rider dispatch, payment verifica
 - ## 13. Conclusion
 
 Tomato Live makes food ordering fast, simple, and convenient for everyone.
+Tomato Plant Disease Detection Project
+This project helps to find disease in tomato leaves.
