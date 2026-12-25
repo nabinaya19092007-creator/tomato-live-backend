@@ -105,6 +105,22 @@ Keeps authentication, orders, dispatch and tracking modules separate for easier 
 - Handle concurrent dispatch requests safely.
 - Detect riders who stop sending location updates.
 - Process payment webhooks idempotently.
+- ## API Flow
+
+1. User registers and logs in.
+2. User selects a restaurant and menu items.
+3. User places an order.
+4. Restaurant accepts the order.
+5. Rider is assigned for delivery.
+6. Payment is completed.
+7. Order status is updated to delivered.
+
+## Error Handling
+
+- Invalid input returns 400 error.
+- Unauthorized user returns 401 error.
+- Data not found returns 404 error.
+- Server problem returns 500 error.
 
 ## 7. Conclusion
 
